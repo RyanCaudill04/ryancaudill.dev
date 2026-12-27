@@ -54,7 +54,7 @@ export function startTerminal(root, { stage } = {}) {
     name: [...document.querySelectorAll('.hero__name span')].map((s) => s.textContent.trim()).join(' '),
     role: document.querySelector('.hero__role')?.textContent.trim() || '',
     about: [...document.querySelectorAll('.about .lead-text, .about .body-text')].map((p) => p.textContent.trim()),
-    board: document.querySelector('.slot figcaption span')?.textContent.split(' · ').slice(2).join(' · ') || '',
+    board: document.querySelector('.slot figcaption span')?.textContent.split(' • ').slice(1).join(' • ') || '',
     layers: [...document.querySelectorAll('.layer h3')].map((h) => h.textContent.trim()),
     jobs: [...document.querySelectorAll('.entries--now li')].map((li) => ({ when: text(li, '.when'), title: text(li, 'b'), org: text(li, '.org') })),
     pdf: document.querySelector('.resume .btn')?.getAttribute('href') || '',

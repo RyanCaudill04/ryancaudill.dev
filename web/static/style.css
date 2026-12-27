@@ -409,6 +409,8 @@ button { font: inherit; color: inherit; }
 a.unit:hover { background: var(--panel-hi); color: var(--text); }
 a.unit:hover .unit__state { color: var(--text-2); }
 .unit__state { transition: color 0.16s var(--ease); }
+.unit__id { display: flex; align-items: center; gap: 12px; }
+.unit__icon { flex: none; width: 32px; height: 32px; image-rendering: pixelated; }
 .unit__host { color: var(--up); }
 .unit__desc, .unit__state { color: var(--muted); }
 .unit__state { text-align: right; }

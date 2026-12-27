@@ -4,10 +4,10 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{{.Site.Name}} · ryancaudill.dev</title>
-<meta name="description" content="{{.Site.Name}}: {{.Site.Role}}. My side projects run on a Raspberry Pi 5 on my desk.">
+<meta name="description" content="{{.Site.Name}}: Platform Software Engineer">
 <meta property="og:type" content="website">
 <meta property="og:title" content="{{.Site.Name}} · ryancaudill.dev">
-<meta property="og:description" content="{{.Site.Role}}. My side projects run on a Raspberry Pi 5 on my desk.">
+<meta property="og:description" content="Platform Software Engineer">
 <meta property="og:image" content="https://ryancaudill.dev/static/og.jpg">
 <meta name="twitter:card" content="summary_large_image">
 {{- template "assets"}}
@@ -52,11 +52,11 @@
   <div class="stage__flow">
     <div class="wrap intro" id="top">
       <section class="hero">
-        <p class="pill"><span class="led"></span>my projects run on this board</p>
+        <p class="pill"><span class="led"></span>My lab</p>
         <h1 class="hero__name">{{range words .Site.Name}}<span>{{.}} </span>{{end}}</h1>
         <p class="hero__role">{{.Site.Role}}</p>
         <div class="actions">
-          <a class="btn btn--primary" href="#projects">See what's running{{template "icon-down"}}</a>
+          <a class="btn btn--primary" href="#projects">Current Projects{{template "icon-down"}}</a>
           {{- with .Site.ResumePDF}}
           <a class="btn" href="{{.}}">Resume (PDF){{template "icon-file"}}</a>
           {{- end}}
@@ -66,7 +66,7 @@
       <figure class="slot slot--hero">
         <div class="slot__art" data-slot="hero">{{template "pi.html"}}</div>
         <figcaption>
-          <span>fig. 1 · the project server · {{.Site.Board}}</span>
+          <span>Current setup • {{.Site.Board}}</span>
           <span class="slot__hint" data-hint>drag to turn it · click to open it</span>
         </figcaption>
       </figure>
@@ -97,14 +97,15 @@
         <div class="wrap teardown__in">
           <div class="slot slot--teardown" data-slot="teardown"></div>
           <div class="teardown__copy">
-            <p class="eyebrow"><b>02</b>Hardware</p>
-            <h2 class="title">The server, <em>taken apart.</em></h2>
+            <h2 class="eyebrow"><b>02</b>Hardware</h2>
             <ol class="layers" data-layers>
               {{- range .Site.Hardware}}
               <li class="layer" data-part="{{.Part}}">
                 <p class="layer__label">{{.Label}}</p>
                 <h3>{{.Name}}</h3>
-                <p class="layer__text">{{.Summary}}</p>
+                {{- with .Summary}}
+                <p class="layer__text">{{.}}</p>
+                {{- end}}
                 {{- with .Specs}}
                 <dl>
                   {{- range .}}
@@ -131,8 +132,7 @@
 <section class="projects" id="projects">
   <div class="wrap">
     <div class="section-head" data-reveal>
-      <p class="eyebrow"><b>03</b>Projects</p>
-      <h2 class="title">What's <em>running.</em></h2>
+      <h2 class="eyebrow"><b>03</b>Projects</h2>
     </div>
 
     <div class="terminal" data-terminal data-reveal aria-label="Projects running on the Pi">
@@ -144,7 +144,7 @@
           <li>
             {{- if .URL}}<a class="unit" href="{{.URL}}" data-unit="{{.ID}}">{{else}}<div class="unit" data-unit="{{.ID}}">{{end}}
               <span class="led"></span>
-              <span class="unit__id">{{.ID}}</span>
+              <span class="unit__id">{{with .Icon}}<img class="unit__icon" src="{{.}}" alt="" width="32" height="32">{{end}}{{.ID}}</span>
               <span class="unit__host">{{.Host}}</span>
               <span class="unit__desc">{{.Description}}</span>
               <span class="unit__state">active (running)</span>
@@ -195,8 +195,7 @@
   <div class="wrap">
     <div class="section-head section-head--split" data-reveal>
       <div>
-        <p class="eyebrow"><b>04</b>Resume</p>
-        <h2 class="title">Where I've <em>worked.</em></h2>
+        <h2 class="eyebrow"><b>04</b>Resume</h2>
       </div>
       {{- with .Site.ResumePDF}}
       <a class="btn" href="{{.}}">Download PDF{{template "icon-file"}}</a>
