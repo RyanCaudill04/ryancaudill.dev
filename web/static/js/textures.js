@@ -2,26 +2,19 @@
 // traces, pads and silkscreen of each board, and the printing on the chips.
 // Nothing here is an image file. Everything is drawn in millimetres, the
 // same units as the model.
+//
+// Each board is two sheets. The first is its colour. The second tells the
+// renderer about the surface: red is height, green is bare metal, and blue is
+// matt ink.
 
-import * as THREE from '../vendor/three.module.min.js';
+import { TAU, rng } from './math.js';
 
-const TAU = Math.PI * 2;
 const SANS = 'Inter, system-ui, sans-serif';
 const MONO = '"JetBrains Mono", ui-monospace, monospace';
 
 // The Raspberry Pi mark, about 2 mm tall at scale 1, centred on its middle.
 const LEAF = 'M-0.9 -1.05 Q-0.5 -1.6 0 -0.95 Q0.5 -1.6 0.9 -1.05 Q0.4 -0.68 0 -0.78 Q-0.4 -0.68 -0.9 -1.05 Z';
 const DRUPES = [[-0.5, -0.22], [0.5, -0.22], [0, -0.32], [-0.62, 0.45], [0, 0.4], [0.62, 0.45], [-0.31, 1.05], [0.31, 1.05]];
-
-/** A small seeded random generator, so the boards look the same every load. */
-function rng(seed) {
-  return () => {
-    seed = (seed + 0x6d2b79f5) | 0;
-    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
 
 /** A canvas w × h millimetres at k pixels per millimetre, scaled to draw in mm. */
 function sheet(w, h, k) {
@@ -98,15 +91,15 @@ function normal(a, b) {
   return len ? [-dy / len, dx / len] : [0, 0];
 }
 
-/** A board being painted: the colour sheet and a height sheet for the bump map. */
+/** A board being painted: its colour sheet (g) and its surface sheet (b). */
 class Board {
   constructor(w, h, k, copper = '150, 235, 180') {
     this.copper = copper; // the colour copper shows through the mask, as "r, g, b"
     this.w = w;
     this.h = h;
     [this.canvas, this.g] = sheet(w, h, k);
-    [this.bumpCanvas, this.b] = sheet(w, h, k * 0.5);
-    this.b.fillStyle = '#6a6a6a';
+    [this.detail, this.b] = sheet(w, h, k * 0.75);
+    this.b.fillStyle = '#6a0000';
     this.b.fillRect(0, 0, w, h);
     this.ends = [];
   }
@@ -126,7 +119,7 @@ class Board {
     this.g.strokeStyle = `rgba(${this.copper}, ${alpha})`;
     this.g.lineWidth = width;
     this.g.stroke(path);
-    this.b.strokeStyle = '#8c8c8c';
+    this.b.strokeStyle = '#8c0000';
     this.b.lineWidth = width;
     this.b.stroke(path);
     if (typeof line !== 'string') this.ends.push(line[0], line[line.length - 1]);
@@ -146,7 +139,7 @@ class Board {
     g.beginPath();
     g.arc(x, y, r * 0.42, 0, TAU);
     g.fill();
-    b.fillStyle = '#3c3c3c';
+    b.fillStyle = '#3c0000';
     b.beginPath();
     b.arc(x, y, r * 0.5, 0, TAU);
     b.fill();
@@ -158,7 +151,7 @@ class Board {
     this.g.fillStyle = fill;
     this.g.fill();
     rrect(this.b, x, y, w, h, r);
-    this.b.fillStyle = '#9a9a9a';
+    this.b.fillStyle = '#9aff00';
     this.b.fill();
   }
 
@@ -175,16 +168,20 @@ class Board {
     g.beginPath();
     g.arc(x, y, inner, 0, TAU);
     g.fill();
-    b.fillStyle = '#a0a0a0';
+    b.fillStyle = '#a0ff00';
     b.beginPath();
     b.arc(x, y, outer, 0, TAU);
+    b.fill();
+    b.fillStyle = '#300000';
+    b.beginPath();
+    b.arc(x, y, inner, 0, TAU);
     b.fill();
   }
 
   /** Silkscreen: white ink, a touch proud of the mask. */
   silk(draw) {
     draw(this.g, 'rgba(240, 244, 236, 0.92)');
-    draw(this.b, '#b4b4b4');
+    draw(this.b, '#b400ff');
   }
 
   silkText(str, x, y, size, o = {}) {
@@ -236,19 +233,6 @@ class Board {
       g.arc(rand() * w, rand() * h, 0.6 + rand() * 3, 0, TAU);
       g.fill();
     }
-  }
-
-  textures(renderer) {
-    const map = new THREE.CanvasTexture(this.canvas);
-    map.colorSpace = THREE.SRGBColorSpace;
-    const bump = new THREE.CanvasTexture(this.bumpCanvas);
-    for (const t of [map, bump]) {
-      t.flipY = false; // row 0 of the canvas is z = 0, the board's back edge
-      t.wrapS = t.wrapT = THREE.RepeatWrapping;
-      t.repeat.set(1 / this.w, 1 / this.h);
-      t.anisotropy = renderer.capabilities.getMaxAnisotropy();
-    }
-    return { map, bump };
   }
 }
 
@@ -311,7 +295,7 @@ function piFree(x, y) {
 
 export function paintPiTop(k) {
   const B = new Board(85, 56, k);
-  B.mask('#12773f', '#0a5530');
+  B.mask('#0d6a37', '#074a29');
 
   // Copper pours: big, barely lighter patches under the mask.
   B.g.fillStyle = 'rgba(160, 240, 190, 0.045)';
@@ -432,7 +416,7 @@ export function paintPiTop(k) {
  *  seen from below, so the model mirrors it in x. */
 export function paintPiBottom(k) {
   const B = new Board(85, 56, k);
-  B.mask('#12683d', '#0b4a2b');
+  B.mask('#0d5c35', '#083f24');
   const free = (x, y) => !(Math.hypot(x - 3.5, y - 3.5) < 4 || Math.hypot(x - 23.5, y - 3.5) < 4 || Math.hypot(x - 3.5, y - 52.5) < 4 || Math.hypot(x - 23.5, y - 52.5) < 4 || (x > 70 && y > 20 && y < 36) || (x > 30 && x < 62 && y > 22 && y < 36));
   B.scatter(230, 21, free);
   const rand = rng(23);
@@ -580,7 +564,7 @@ export function paintDrive(k, len) {
     B.g.strokeStyle = 'rgba(190, 200, 215, 0.13)';
     B.g.lineWidth = w;
     B.g.stroke(path);
-    B.b.strokeStyle = '#868686';
+    B.b.strokeStyle = '#860000';
     B.b.lineWidth = w;
     B.b.stroke(path);
   };
@@ -614,10 +598,7 @@ export function paintDrive(k, len) {
 function decal(w, h, k, draw) {
   const [c, g] = sheet(w, h, k);
   draw(g);
-  const t = new THREE.CanvasTexture(c);
-  t.colorSpace = THREE.SRGBColorSpace;
-  t.anisotropy = 8;
-  return t;
+  return c;
 }
 
 export function paintDecals(drive) {
@@ -677,6 +658,42 @@ export function paintDecals(drive) {
       g.fill();
       berry(g, 4.2, 3.7, 1.25, '#c7254e');
       text(g, 'DC 5V 0.25A', 4.2, 6.9, 0.72, { align: 'center', font: MONO, fill: '#3a3f45' });
+    }),
+    // Pressed into the metal shells: a sprung finger, cut on three sides.
+    spring: decal(6, 3, 40, (g) => {
+      g.strokeStyle = 'rgba(12, 14, 17, 0.92)';
+      g.lineWidth = 0.32;
+      g.stroke(new Path2D('M5.6 0.5H1.1Q0.4 0.5 0.4 1.2V1.8Q0.4 2.5 1.1 2.5H5.6'));
+      g.strokeStyle = 'rgba(255, 255, 255, 0.35)';
+      g.lineWidth = 0.08;
+      g.stroke(new Path2D('M5.6 0.72H1.2Q0.62 0.72 0.62 1.3V1.8'));
+      g.fillStyle = 'rgba(20, 23, 27, 0.5)';
+      g.beginPath();
+      g.arc(1.7, 1.5, 0.42, 0, TAU);
+      g.fill();
+    }),
+    // The recess in a screw's head.
+    cross: decal(2.6, 2.6, 64, (g) => {
+      g.translate(1.3, 1.3);
+      const deep = g.createRadialGradient(0, 0, 0.1, 0, 0, 1.25);
+      deep.addColorStop(0, 'rgba(4, 5, 6, 0.98)');
+      deep.addColorStop(0.7, 'rgba(18, 20, 23, 0.95)');
+      deep.addColorStop(1, 'rgba(60, 64, 70, 0.85)');
+      g.fillStyle = deep;
+      g.fill(new Path2D('M-0.24 -1.15Q0 -1.25 0.24 -1.15L0.32 -0.32L1.15 -0.24Q1.25 0 1.15 0.24L0.32 0.32L0.24 1.15Q0 1.25 -0.24 1.15L-0.32 0.32L-1.15 0.24Q-1.25 0 -1.15 -0.24L-0.32 -0.32Z'));
+    }),
+    // The top of the bulk capacitor: scored so it can vent, and its rating.
+    can2: decal(5.6, 5.6, 48, (g) => {
+      g.beginPath();
+      g.arc(2.8, 2.8, 2.7, 0, TAU);
+      g.clip();
+      g.fillStyle = 'rgba(16, 17, 21, 0.92)';
+      g.fillRect(0, 0, 1.5, 5.6);
+      g.strokeStyle = 'rgba(40, 44, 50, 0.75)';
+      g.lineWidth = 0.13;
+      g.stroke(new Path2D('M1.9 2.8H5.3M3.4 1.1V4.5'));
+      text(g, '100', 3.7, 2.4, 0.8, { font: MONO, fill: 'rgba(30, 33, 38, 0.9)', weight: 600 });
+      text(g, '63V', 3.7, 3.9, 0.8, { font: MONO, fill: 'rgba(30, 33, 38, 0.9)', weight: 600 });
     }),
     hatReg: decal(3, 3, 48, (g) => {
       text(g, 'AP22', 1.5, 1.4, 0.6, { align: 'center', font: MONO, fill: laser });
@@ -767,42 +784,5 @@ export function paintRibbon() {
   g.fillStyle = '#2a5fb8';
   g.fillRect(0, 0, 9, 16);
   g.fillRect(119, 0, 9, 16);
-  const t = new THREE.CanvasTexture(c);
-  t.colorSpace = THREE.SRGBColorSpace;
-  t.anisotropy = 4;
-  return t;
-}
-
-/** A soft round glow for the LEDs. */
-export function paintGlow() {
-  const c = document.createElement('canvas');
-  c.width = c.height = 128;
-  const g = c.getContext('2d');
-  const grad = g.createRadialGradient(64, 64, 0, 64, 64, 64);
-  grad.addColorStop(0, 'rgba(255,255,255,1)');
-  grad.addColorStop(0.18, 'rgba(255,255,255,0.55)');
-  grad.addColorStop(0.5, 'rgba(255,255,255,0.12)');
-  grad.addColorStop(1, 'rgba(255,255,255,0)');
-  g.fillStyle = grad;
-  g.fillRect(0, 0, 128, 128);
-  return new THREE.CanvasTexture(c);
-}
-
-/** Fine horizontal scratches: the brushed finish on the metal shells.
- *  Used as a roughness map, so it's nearly white with darker strokes. */
-export function paintBrushed() {
-  const c = document.createElement('canvas');
-  c.width = c.height = 256;
-  const g = c.getContext('2d');
-  g.fillStyle = '#e6e6e6';
-  g.fillRect(0, 0, 256, 256);
-  const rand = rng(81);
-  for (let i = 0; i < 1400; i++) {
-    const v = 150 + Math.floor(rand() * 105);
-    g.fillStyle = `rgba(${v},${v},${v},0.5)`;
-    g.fillRect(rand() * 256, rand() * 256, 30 + rand() * 120, 1);
-  }
-  const t = new THREE.CanvasTexture(c);
-  t.wrapS = t.wrapT = THREE.RepeatWrapping;
-  return t;
+  return c;
 }

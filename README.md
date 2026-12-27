@@ -12,12 +12,12 @@ Everything the page says is in **[`content/site.yaml`](content/site.yaml)**: you
 
 ## The 3D model
 
-Nothing is loaded from a model file. [`web/static/js/model.js`](web/static/js/model.js) builds every part from boxes and extrusions, in millimetres, and [`textures.js`](web/static/js/textures.js) paints the boards' traces and silkscreen on canvases when the page loads. To change what the hardware looks like, edit those two files:
+Nothing is loaded from a model file. [`web/static/js/model.js`](web/static/js/model.js) builds every part from boxes, extrusions and turned shapes, in millimetres, and [`textures.js`](web/static/js/textures.js) paints the boards' traces and silkscreen on canvases when the page loads. To change what the hardware looks like, edit those two files:
 
 | To change | Edit |
 | --- | --- |
 | The SSD's length (30, 42, 60 or 80 mm) | `drive` in `content/site.yaml` |
-| A part's size or place, or add one | `model.js`: each part is one line, e.g. `part(pi, x, z, width, depth, height, material)` |
+| A part's size or place, or add one | `model.js`: each part is one line, e.g. `pi.part(x, z, width, depth, height, material)` |
 | Silkscreen text, the SSD's label, chip markings | `textures.js` |
 | The angle and zoom at each point of the page | `VIEWS` at the top of [`scene.js`](web/static/js/scene.js) |
 | How far the layers move apart | `pose()` in `model.js` |
@@ -63,7 +63,7 @@ The footer shows the commit it was built from (Pages sets `CF_PAGES_COMMIT_SHA`)
 
 **Rollback:** in the Cloudflare dashboard, open the Pages project, go to **Deployments**, and choose **Rollback** on an earlier one.
 
-Response headers (the Content-Security-Policy and friends) are in [`web/_headers`](web/_headers). Pages applies them to every response. The policy allows scripts, styles and fonts from the site itself and nowhere else, which is why the fonts and three.js are in `web/static/` rather than loaded from a CDN.
+Response headers (the Content-Security-Policy and friends) are in [`web/_headers`](web/_headers). Pages applies them to every response. The policy allows scripts, styles and fonts from the site itself and nowhere else, which is why the fonts are in `web/static/` rather than loaded from a CDN.
 
 ## Bundled files
 
@@ -71,16 +71,9 @@ These are other people's work, kept in the repo so the page loads nothing from a
 
 | File | What | Licence |
 | --- | --- | --- |
-| `web/static/vendor/three.module.min.js` | [three.js](https://threejs.org) 0.187.0, minified into one file | MIT (`LICENSE-three.txt` beside it) |
 | `web/static/fonts/*.woff2` | Instrument Serif, Inter and JetBrains Mono, Latin subset, from [Fontsource](https://fontsource.org) | SIL Open Font License (the `OFL-*.txt` files beside them) |
 
-To move to a newer three.js:
-
-```bash
-npm install three esbuild
-npx esbuild node_modules/three/build/three.module.js --bundle --minify --format=esm \
-  --legal-comments=inline --outfile=web/static/vendor/three.module.min.js
-```
+There are no JavaScript libraries: the 3D model is drawn with WebGL2 directly, by the scripts in `web/static/js/`. `make test` fails if a script imports anything from elsewhere.
 
 `web/static/og.jpg`, the picture link previews show, is a 1200 × 630 screenshot of the top of the page. Retake it if the hero changes.
 
@@ -97,14 +90,19 @@ web/templates/      index.html (the page), 404.html, partials.html (shared piece
                     pi.html (the Pi drawing, shown when the 3D model can't run)
 web/favicon.ico     the tab icon, served at /favicon.ico
 web/static/         style.css, icons, site.webmanifest, ryan.jpg, resume.pdf, og.jpg
+web/static/icons/   the projects' pixel icons, 64 × 64
 web/static/js/      main.js      the page: header, scroll effects, starts the rest
-                    scene.js     the 3D stage: camera, lighting, scroll and drag
+                    scene.js     the 3D stage: camera, scroll and drag
                     model.js     the Pi, cooler, HAT and SSD, part by part
                     textures.js  the boards' traces, silkscreen and labels
+                    renderer.js  draws the model with WebGL2, pass by pass
+                    shaders.js   the lighting, shadows and glow (GLSL)
+                    geometry.js  the shapes parts are made of
+                    mesh.js      packs shapes and materials for the GPU
+                    math.js      matrices, easing and the model's joints
                     terminal.js  the prompt in the projects terminal
                     boot.js      marks the page as scripted before it paints
 web/static/fonts/   the three typefaces, and their licences
-web/static/vendor/  three.js
 web/_headers        response headers for Cloudflare Pages
 web/robots.txt      crawler rules, served at /robots.txt
 ```

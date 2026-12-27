@@ -6,16 +6,10 @@
 // scrolled, works out where the model sits, how it's turned and how far
 // apart its layers are, and draws it. Dragging turns it by hand.
 
-import * as THREE from '../vendor/three.module.min.js';
+import { Node, apply, clamp, damp, lerp, smooth } from './math.js';
 import { buildStack } from './model.js';
+import { createRenderer } from './renderer.js';
 
-const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v));
-const lerp = (a, b, t) => a + (b - a) * t;
-const smooth = (t) => t * t * (3 - 2 * t);
-/** Moves cur toward target at the same pace whatever the frame rate. */
-const damp = (cur, target, rate, dt) => lerp(cur, target, 1 - Math.exp(-rate * dt));
-
-const CAMERA_FOV = 26;
 const CAMERA_DISTANCE = 430; // mm; about how far you'd hold a board to look at it
 
 // How the model is shown at each point of the page.
@@ -45,32 +39,6 @@ function mix(a, b, t) {
   return out;
 }
 
-/** Studio lighting as an environment map: a dark room with a few soft
- *  panels, which is what the metal parts reflect. */
-function studio(renderer) {
-  const room = new THREE.Scene();
-  const walls = new THREE.Mesh(new THREE.BoxGeometry(12, 12, 12), new THREE.MeshBasicMaterial({ color: new THREE.Color(0.2, 0.21, 0.23), side: THREE.BackSide }));
-  const floor = new THREE.Mesh(new THREE.PlaneGeometry(12, 12), new THREE.MeshBasicMaterial({ color: new THREE.Color(0.03, 0.05, 0.04), side: THREE.DoubleSide }));
-  floor.rotation.x = Math.PI / 2;
-  floor.position.y = -5.9;
-  room.add(walls, floor);
-  const panel = (colour, power, w, h, x, y, z) => {
-    const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ color: new THREE.Color(colour).multiplyScalar(power), side: THREE.DoubleSide }));
-    m.position.set(x, y, z);
-    m.lookAt(0, 0, 0);
-    room.add(m);
-  };
-  panel(0xffffff, 1.5, 7, 7, 0, 5.8, 1); // overhead softbox
-  panel(0xffe6cc, 3.2, 3, 8, -5.8, 1.5, 2); // warm strip, left
-  panel(0xd4e6ff, 3.2, 3, 8, 5.8, 1, -1.5); // cool strip, right
-  panel(0xffffff, 1.4, 9, 3, 0, 1, 5.8); // fill from the front
-  panel(0xffffff, 2.6, 9, 3, 0, 2.5, -5.8); // rim from behind
-  const pmrem = new THREE.PMREMGenerator(renderer);
-  const texture = pmrem.fromScene(room, 0.035).texture;
-  pmrem.dispose();
-  return texture;
-}
-
 /**
  * Starts drawing. els holds the page's elements:
  *   stage, view, canvas, glow       the pinned stage and what's in it
@@ -83,14 +51,6 @@ function studio(renderer) {
  */
 export async function startStage(els, { drive = '2230', still = false } = {}) {
   const { canvas, view } = els;
-  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: 'high-performance' });
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
-  renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1;
-  renderer.shadowMap.enabled = true;
-  renderer.shadowMap.type = THREE.PCFShadowMap;
-  canvas.addEventListener('webglcontextlost', (e) => e.preventDefault());
-
   // The silkscreen is set in the page's fonts, so wait for them (briefly).
   await Promise.race([
     Promise.all([document.fonts.load('700 20px Inter'), document.fonts.load('500 20px "JetBrains Mono"')]),
@@ -98,42 +58,14 @@ export async function startStage(els, { drive = '2230', still = false } = {}) {
   ]).catch(() => {});
 
   const small = Math.min(window.innerWidth, window.innerHeight) < 700;
-  const model = buildStack(renderer, { drive, detail: small ? 16 : 24 });
-
-  const scene = new THREE.Scene();
-  scene.environment = studio(renderer);
-  scene.environmentIntensity = 0.6;
-  // The boards take less of the room than the metal does: a glossy mask
-  // under a softbox goes pale, and these should stay a deep green.
-  model.root.traverse((o) => {
-    if (!o.material?.isMeshPhysicalMaterial) return;
-    o.material.envMap = scene.environment;
-    o.material.envMapIntensity = 0.32;
-  });
-
-  const key = new THREE.DirectionalLight(0xfff2e2, 3.2);
-  key.position.set(-150, 300, 190);
-  key.castShadow = true;
-  key.shadow.mapSize.set(2048, 2048);
-  Object.assign(key.shadow.camera, { left: -105, right: 105, top: 105, bottom: -105, near: 100, far: 800 });
-  key.shadow.camera.updateProjectionMatrix();
-  key.shadow.bias = -0.0004;
-  key.shadow.normalBias = 0.12;
-  key.shadow.radius = 3;
-  const rim = new THREE.DirectionalLight(0xbcd6ff, 1.1);
-  rim.position.set(180, 120, -220);
-  scene.add(key, rim);
+  const model = buildStack({ drive, detail: small ? 16 : 24 });
+  const renderer = await createRenderer(canvas, model);
 
   // pivot turns the model; stack slides it so the point of interest is at
-  // the pivot.
-  const pivot = new THREE.Group();
-  const stack = new THREE.Group();
-  stack.add(model.root);
-  pivot.add(stack);
-  scene.add(pivot);
-
-  const camera = new THREE.PerspectiveCamera(CAMERA_FOV, 1, 60, 1400);
-  camera.position.set(0, 0, CAMERA_DISTANCE);
+  // the pivot, which is the origin of the world.
+  const pivot = new Node();
+  const stack = new Node(pivot);
+  stack.children.push(model.root);
 
   const parts = els.cards.map((c) => c.dataset.part);
   const share = parts.length ? (CLOSING - OPENED) / parts.length : 0;
@@ -145,6 +77,8 @@ export async function startStage(els, { drive = '2230', still = false } = {}) {
   const lean = { x: 0, y: 0, tx: 0, ty: 0 };
   let width = 0;
   let height = 0;
+  let scale = 1; // CSS pixels per millimetre
+  let ratio = Math.min(window.devicePixelRatio || 1, 2); // device pixels per CSS pixel
   let active = -1;
   let visible = true;
   let age = 0; // seconds since the first frame, for the switch-on
@@ -199,12 +133,13 @@ export async function startStage(els, { drive = '2230', still = false } = {}) {
     els.lines.classList.toggle('is-on', on);
   }
 
-  const anchor = new THREE.Vector3();
   /** Draws the annotation: a line with one 45° bend, from the card to its part. */
   function annotate(s, part) {
-    model.anchors[part].getWorldPosition(anchor).project(camera);
-    const ax = (anchor.x * 0.5 + 0.5) * width;
-    const ay = (-anchor.y * 0.5 + 0.5) * height;
+    const { node, at } = model.anchors[part];
+    const [px, py, pz] = apply(node.world, at);
+    const near = (scale * CAMERA_DISTANCE) / (CAMERA_DISTANCE - pz);
+    const ax = spot.x + px * near;
+    const ay = spot.y - py * near;
     const card = s.card;
     let d;
     let sx;
@@ -236,9 +171,9 @@ export async function startStage(els, { drive = '2230', still = false } = {}) {
     if (s.vr.width !== width || s.vr.height !== height) {
       width = s.vr.width;
       height = s.vr.height;
-      renderer.setSize(width, height, false);
     }
     if (!width || !height) return;
+    renderer.resize(width, height, ratio);
     age += elapsed;
 
     // Ease toward the view the page wants. While the page is scrubbing
@@ -291,23 +226,18 @@ export async function startStage(els, { drive = '2230', still = false } = {}) {
     const drift = still ? 0 : 1;
     const yaw = now.yaw + hand.yaw + lean.x * 0.16 - arrive * 1.1 + Math.sin(age * 0.33) * 0.05 * drift;
     const tilt = now.tilt + hand.tilt + lean.y * 0.09 + arrive * 0.1 + Math.sin(age * 0.27 + 1) * 0.018 * drift;
-    pivot.rotation.set(tilt, yaw, 0, 'XYZ');
-    pivot.position.y = Math.sin(age * 0.9) * 0.9 * drift;
-    stack.position.set(-now.at[0], -now.at[1], -now.at[2]);
+    Object.assign(pivot.at, { rx: tilt, ry: yaw, y: Math.sin(age * 0.9) * 0.9 * drift });
+    Object.assign(stack.at, { x: -now.at[0], y: -now.at[1], z: -now.at[2] });
     model.pose(Math.max(now.open, arrive * 0.32), now.lift, now.clear, now.bare);
     model.tick(age, still ? 1 : clamp((age - 1.1) / 0.7), still);
+    pivot.update();
 
-    // Frame it: zoom so `fit` millimetres span half the slot, then shift
-    // the picture so the model's centre lands on the slot's.
-    const perPx = (2 * CAMERA_DISTANCE * Math.tan(THREE.MathUtils.degToRad(CAMERA_FOV / 2))) / height;
-    // On a small screen the hardware section's slot is short and wide, and
-    // the open stack is tall, so give it more room there.
+    // Frame it: `fit` millimetres span half the slot, centred on it. On a
+    // small screen the hardware section's slot is short and wide, and the
+    // open stack is tall, so give it more room there.
     const room = (1 + arrive * 0.1) * (small ? lerp(1, 1.14, s.blend) : 1);
-    camera.zoom = (spot.size * 0.5 * perPx) / (now.fit * room);
-    camera.aspect = width / height;
-    camera.setViewOffset(width, height, width / 2 - spot.x, height / 2 - spot.y, width, height);
-    camera.updateProjectionMatrix();
-    renderer.render(scene, camera);
+    scale = (spot.size * 0.5) / (now.fit * room);
+    renderer.render({ x: spot.x, y: spot.y, scale, stand: CAMERA_DISTANCE, lamps: model.light() });
 
     els.glow.style.transform = `translate(${spot.x}px, ${spot.y}px) scale(${(spot.size * 1.5) / 100})`;
 
@@ -375,14 +305,39 @@ export async function startStage(els, { drive = '2230', still = false } = {}) {
   // --- The loop: only while the stage is on screen ------------------------
   new IntersectionObserver(([entry]) => { visible = entry.isIntersecting; }).observe(els.stage);
   let last = performance.now();
-  renderer.setAnimationLoop((t) => {
+  const sharpest = ratio;
+  let slow = 0; // how many more frames were slow than not
+  let pace = 0; // seconds a frame, averaged over the last few
+  let before = 0; // the pace at the sharpest ratio
+  let settled = false; // whether fewer pixels turned out not to help
+  function loop(t) {
+    requestAnimationFrame(loop);
     const elapsed = Math.min(0.25, (t - last) / 1000);
     last = t;
+    if (!visible || document.hidden) return;
     // Easing is capped at a 20 fps step so a stall can't overshoot; the
     // clock behind the switch-on and the LEDs keeps real time.
-    if (visible && !document.hidden) frame(Math.min(0.05, elapsed), elapsed);
-  });
+    frame(Math.min(0.05, elapsed), elapsed);
+    // A graphics card that can't keep up gets fewer pixels to fill. One slow
+    // frame is a hiccup; a second's worth more slow than not is a pattern.
+    // If the fewest pixels are no quicker, the pixels weren't the trouble:
+    // the browser is holding the page back (a phone saving its battery runs
+    // it at 30 fps), so the model may as well be sharp.
+    if (settled) return;
+    slow = Math.max(0, slow + (elapsed > 0.024 ? 1 : -1));
+    pace = lerp(pace || elapsed, elapsed, 0.08);
+    if (slow <= 45) return;
+    slow = 0;
+    if (ratio === sharpest) before = pace;
+    if (ratio > 1) {
+      ratio = Math.max(1, ratio - 0.5);
+    } else {
+      settled = true;
+      if (pace > before * 0.85) ratio = sharpest;
+    }
+  }
   frame(0);
+  requestAnimationFrame(loop);
 
   return {
     /** Gives the model a spin, as a flick of the hand would. */

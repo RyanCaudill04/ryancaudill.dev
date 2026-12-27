@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"image/png"
+	"io/fs"
 	"os"
 	"path"
 	"path/filepath"
@@ -178,6 +179,43 @@ func TestBuildLinks(t *testing.T) {
 		for _, m := range imports.FindAllStringSubmatch(string(data), -1) {
 			exists(name, path.Join(path.Dir(name), m[1]))
 		}
+	}
+}
+
+// TestNoLibraries checks the page's scripts are all its own: every script in
+// the build is in static/js/, and each imports only its neighbours there.
+func TestNoLibraries(t *testing.T) {
+	out := t.TempDir()
+	if err := build(os.DirFS("."), out, "test"); err != nil {
+		t.Fatal(err)
+	}
+	imports := regexp.MustCompile(`(?m)(?:^\s*import\s+|\bfrom\s*|\bimport\(\s*)['"]([^'"]+)['"]`)
+	err := filepath.WalkDir(out, func(file string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() || !slices.Contains([]string{".js", ".mjs"}, filepath.Ext(file)) {
+			return err
+		}
+		rel, err := filepath.Rel(out, file)
+		if err != nil {
+			return err
+		}
+		name := filepath.ToSlash(rel)
+		if path.Dir(name) != "static/js" {
+			t.Errorf("%s is outside static/js/, where the page's own scripts are", name)
+			return nil
+		}
+		data, err := os.ReadFile(file)
+		if err != nil {
+			return err
+		}
+		for _, m := range imports.FindAllStringSubmatch(string(data), -1) {
+			if path.Dir(path.Clean(m[1])) != "." || !strings.HasPrefix(m[1], "./") {
+				t.Errorf("%s imports %s, which isn't one of the page's own scripts", name, m[1])
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
 	}
 }
 

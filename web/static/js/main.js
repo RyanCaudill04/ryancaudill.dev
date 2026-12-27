@@ -11,7 +11,7 @@ const $$ = (sel, from = document) => [...from.querySelectorAll(sel)];
 
 // --- The 3D stage -----------------------------------------------------------
 // Lay the page out for it straight away, so nothing jumps when it arrives,
-// then load the scene (and three.js with it) off the critical path.
+// then load the scene off the critical path.
 let stage = null;
 const stageEl = $('[data-stage]');
 if (stageEl && window.WebGL2RenderingContext) {

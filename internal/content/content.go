@@ -48,6 +48,7 @@ type Spec struct {
 // terminal with a light.
 type Project struct {
 	ID          string `yaml:"id"`   // the unit name shown in the terminal
+	Icon        string `yaml:"icon"` // small picture beside the name; empty for none
 	Host        string `yaml:"host"` // e.g. play.ryancaudill.dev
 	URL         string `yaml:"url"`  // link target; empty when it isn't a web page
 	Description string `yaml:"description"`

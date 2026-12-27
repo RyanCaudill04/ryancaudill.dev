@@ -409,6 +409,8 @@ button { font: inherit; color: inherit; }
 a.unit:hover { background: var(--panel-hi); color: var(--text); }
 a.unit:hover .unit__state { color: var(--text-2); }
 .unit__state { transition: color 0.16s var(--ease); }
+.unit__id { display: flex; align-items: center; gap: 12px; }
+.unit__icon { flex: none; width: 32px; height: 32px; image-rendering: pixelated; }
 .unit__host { color: var(--up); }
 .unit__desc, .unit__state { color: var(--muted); }
 .unit__state { text-align: right; }
@@ -543,9 +545,11 @@ a.unit:hover .unit__state { color: var(--text-2); }
       animation-timeline: view();
       animation-range: entry 0% entry 45%;
     }
-    /* The about text has its own word-by-word reveal and the teardown is
-       pinned with sticky, so those two only fade. */
-    .about, .teardown {
+    /* The teardown is pinned with sticky, so it only fades. The about text
+       isn't here: it can already show at the bottom of the first screen,
+       where a fade would hold it too faint to read, and it has its own
+       word-by-word reveal. */
+    .teardown {
       animation: section-fade linear both;
       animation-timeline: view();
       animation-range: entry 0% entry 35%;
